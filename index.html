@@ -749,7 +749,7 @@
       <div class="footer-meta">
         <div style="font-weight: 700; color: var(--text); font-size: 14px;">КарточкаPRO • neroai.ru</div>
         <div>Текстовый ИИ-помощник для создания объявлений на Авито (проект Nero AI).</div>
-        <div>Исполнитель: Емельянов Станислав Александрович (самозанятый / НПД), ИНН 600500789630.</div>
+        <div>Исполнитель: Емельянов Станислав Александрович • ИНН 600500789630</div>
         <div>3 генерации бесплатно, далее 490 ₽ за 30 календарных дней (оплата через ЮKassa, ShopID 1536197).</div>
         <div class="footer-support">Support: support@neroai.ru (укажите e-mail оплаты при обращении).</div>
       </div>
@@ -763,12 +763,12 @@
     </div>
   </footer>
 
-  <!-- Модальное окно доступа и оплаты (ЮKassa ShopID: 1536197) -->
+  <!-- Модальное окно доступа и оплаты (ЮKassa ShopID: 1536197, ИНН: 600500789630) -->
   <div id="payModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="payModalTitle">
     <div class="modal-card">
       <button id="closePayModalBtn" class="modal-close" type="button" aria-label="Закрыть">×</button>
       <h3 id="payModalTitle">Доступ к КарточкаPRO на 30 дней</h3>
-      <p id="payModalSubtitle">Укажите e-mail, чтобы проверить уже оплаченный доступ или привязать новую оплату на 30 дней (490 ₽).</p>
+      <p id="payModalSubtitle">Укажите e-mail, чтобы проверить уже оплаченный доступ или привязать новую оплату на 30 дней (490 ₽). Исполнитель: Емельянов Станислав Александрович, ИНН 600500789630.</p>
 
       <label class="field-label" for="subscriberEmailInput">Ваш E-mail</label>
       <input
@@ -787,9 +787,16 @@
         </button>
       </div>
 
-      <button id="confirmPayBtn" class="btn-primary" style="width: 100%;" type="button">
-        Перейти к оплате 490 ₽
-      </button>
+      <form id="yookassaPayForm" action="https://yookassa.ru/integration/simplepay/payment" method="post" target="_blank">
+        <input type="hidden" name="shopId" value="1536197" />
+        <input type="hidden" name="sum" value="490" />
+        <input type="hidden" name="customerNumber" id="ykCustomerNumber" value="" />
+        <input type="hidden" name="cps_email" id="ykCpsEmail" value="" />
+        <input type="hidden" name="orderDetails" value="Доступ к КарточкаPRO на 30 дней (neroai.ru, ИНН 600500789630)" />
+        <button id="confirmPayBtn" class="btn-primary" style="width: 100%;" type="submit">
+          Перейти к оплате 490 ₽
+        </button>
+      </form>
     </div>
   </div>
 
@@ -808,15 +815,15 @@
   <script>
     (function () {
       const AGENT_ID = "01c938ab-e5e3-4a46-92ec-3503fd89357e";
-      const YOOKASSA_SHOP_ID = "1536197";
       const NODUL_CHECK_WEBHOOK_URL = "https://webhook.nodul.ru/24175/prod/neroai-access";
-      const NODUL_CREATE_PAYMENT_URL = "https://webhook.nodul.ru/24175/prod/neroai-yookassa-create";
+      const YOOKASSA_SHOP_ID = "1536197";
+      const PROVIDER_NAME = "Емельянов Станислав Александрович";
+      const PROVIDER_INN = "600500789630";
 
       const STORAGE_KEYS = {
         userKey: "neroai_user_key",
         email: "neroai_user_email",
-        accessState: "neroai_access_state",
-        pendingPaymentEmail: "neroai_pending_payment_email"
+        accessState: "neroai_access_state"
       };
 
       const launchBtn = document.getElementById("launchAgentChatBtn");
@@ -831,9 +838,11 @@
       const closePayModalBtn = document.getElementById("closePayModalBtn");
       const emailInput = document.getElementById("subscriberEmailInput");
       const checkEmailAccessBtn = document.getElementById("checkEmailAccessBtn");
-      const confirmPayBtn = document.getElementById("confirmPayBtn");
       const payModalError = document.getElementById("payModalError");
       const payModalSubtitle = document.getElementById("payModalSubtitle");
+      const yookassaPayForm = document.getElementById("yookassaPayForm");
+      const ykCustomerNumber = document.getElementById("ykCustomerNumber");
+      const ykCpsEmail = document.getElementById("ykCpsEmail");
 
       const legalModal = document.getElementById("legalModal");
       const legalModalTitle = document.getElementById("legalModalTitle");
@@ -911,10 +920,7 @@
         if (customMessage) {
           payModalSubtitle.textContent = customMessage;
         }
-        const savedEmail =
-          localStorage.getItem(STORAGE_KEYS.email) ||
-          localStorage.getItem(STORAGE_KEYS.pendingPaymentEmail) ||
-          "";
+        const savedEmail = localStorage.getItem(STORAGE_KEYS.email) || "";
         if (savedEmail && !emailInput.value) {
           emailInput.value = savedEmail;
         }
@@ -989,8 +995,8 @@
         return false;
       }
 
-      async function postJsonTextPlain(url, payload) {
-        const response = await fetch(url, {
+      async function requestAccessCheck(payload) {
+        const response = await fetch(NODUL_CHECK_WEBHOOK_URL, {
           method: "POST",
           body: JSON.stringify(payload)
         });
@@ -1004,87 +1010,6 @@
           return JSON.parse(text);
         } catch (_) {
           throw new Error("Некорректный JSON от сервера: " + text.slice(0, 120));
-        }
-      }
-
-      async function requestAccessCheck(payload) {
-        return postJsonTextPlain(NODUL_CHECK_WEBHOOK_URL, payload);
-      }
-
-      async function runEmailRestore(email, silent) {
-        const normalizedEmail = email.trim().toLowerCase();
-        const userKey = getOrCreateUserKey();
-        const data = await requestAccessCheck({
-          action: "restore",
-          user_key: userKey,
-          email: normalizedEmail,
-          domain: window.location.hostname || "neroai.ru"
-        });
-
-        localStorage.setItem(STORAGE_KEYS.email, normalizedEmail);
-        const freeLeft = typeof data.free_left === "number" ? data.free_left : 0;
-        saveAccessState({
-          allow: Boolean(data.allow),
-          is_paid: Boolean(data.is_paid),
-          free_left: freeLeft,
-          paid_until: data.paid_until || null
-        });
-        syncUiFromState();
-
-        if (data && data.allow) {
-          localStorage.removeItem(STORAGE_KEYS.pendingPaymentEmail);
-          statusText.textContent = data.is_paid
-            ? "Доступ на 30 дней активен для " + normalizedEmail + ". Открываем чат..."
-            : "Доступ проверен для " + normalizedEmail + ". Осталось бесплатных генераций: " + freeLeft + " из 3.";
-          closePayModal();
-          openTimewebWidget(20);
-        } else if (!silent) {
-          payModalError.textContent = (data && data.message)
-            ? data.message
-            : "По этому e-mail активный доступ не найден. Вы можете оформить доступ на 30 дней ниже.";
-        }
-
-        return data;
-      }
-
-      async function checkPaymentReturnIfNeeded(silent) {
-        const urlParams = new URLSearchParams(window.location.search);
-        const returnedWithFlag = urlParams.get("paid") === "1";
-        const pendingEmail = localStorage.getItem(STORAGE_KEYS.pendingPaymentEmail) || "";
-        const savedEmail = localStorage.getItem(STORAGE_KEYS.email) || "";
-        const targetEmail = pendingEmail || savedEmail;
-
-        if (!returnedWithFlag && !pendingEmail) {
-          return;
-        }
-
-        if (returnedWithFlag && window.history && typeof window.history.replaceState === "function") {
-          const cleanUrl = window.location.origin + window.location.pathname + window.location.hash;
-          window.history.replaceState({}, document.title, cleanUrl);
-        }
-
-        if (!targetEmail) {
-          if (!silent) {
-            openPayModal("Введите e-mail, который указывали при оплате, чтобы проверить активацию доступа.");
-          }
-          return;
-        }
-
-        if (!silent) {
-          openPayModal("Проверяем оплату и активируем доступ на 30 дней для " + targetEmail + "...");
-          statusText.textContent = "Проверяем статус оплаты по e-mail " + targetEmail + "...";
-        }
-
-        try {
-          const data = await runEmailRestore(targetEmail, true);
-          if ((!data || !data.allow) && !silent) {
-            payModalError.textContent = "Платёж ещё обрабатывается. Подождите пару секунд и нажмите «Проверить доступ по e-mail».";
-          }
-        } catch (err) {
-          console.error("Return payment check error:", err);
-          if (!silent) {
-            payModalError.textContent = "Не удалось автоматически проверить оплату. Нажмите «Проверить доступ по e-mail».";
-          }
         }
       }
 
@@ -1170,7 +1095,35 @@
         checkEmailAccessBtn.textContent = "Проверяем...";
 
         try {
-          await runEmailRestore(email, false);
+          const userKey = getOrCreateUserKey();
+          const data = await requestAccessCheck({
+            action: "restore",
+            user_key: userKey,
+            email: email,
+            domain: window.location.hostname || "neroai.ru"
+          });
+
+          localStorage.setItem(STORAGE_KEYS.email, email);
+          const freeLeft = typeof data.free_left === "number" ? data.free_left : 0;
+          saveAccessState({
+            allow: Boolean(data.allow),
+            is_paid: Boolean(data.is_paid),
+            free_left: freeLeft,
+            paid_until: data.paid_until || null
+          });
+          syncUiFromState();
+
+          if (data && data.allow) {
+            statusText.textContent = data.is_paid
+              ? "Подписка найдена для " + email + ". Открываем чат..."
+              : "Доступ проверен для " + email + ". Осталось бесплатных генераций: " + freeLeft + " из 3.";
+            closePayModal();
+            openTimewebWidget(20);
+          } else {
+            payModalError.textContent = (data && data.message)
+              ? data.message
+              : "По этому e-mail активный доступ не найден. Вы можете оформить доступ на 30 дней ниже.";
+          }
         } catch (err) {
           console.error("Restore by email error:", err);
           const detail = err && err.message ? " (" + err.message + ")" : "";
@@ -1189,75 +1142,39 @@
         }
       });
 
-      confirmPayBtn.addEventListener("click", async function () {
-        const email = emailInput.value.trim().toLowerCase();
+      yookassaPayForm.addEventListener("submit", function (e) {
+        const email = emailInput.value.trim();
         if (!isValidEmail(email)) {
+          e.preventDefault();
           payModalError.textContent = "Введите корректный e-mail, чтобы мы привязали оплату к вашему доступу.";
           return;
         }
 
-        const userKey = getOrCreateUserKey();
         payModalError.textContent = "";
         localStorage.setItem(STORAGE_KEYS.email, email);
-        localStorage.setItem(STORAGE_KEYS.pendingPaymentEmail, email);
         syncUiFromState();
 
-        confirmPayBtn.disabled = true;
-        const prevBtnText = confirmPayBtn.textContent;
-        confirmPayBtn.textContent = "Создаём платёж...";
-        statusText.textContent = "Готовим платёжную ссылку ЮKassa на 490 ₽...";
-
-        try {
-          const result = await postJsonTextPlain(NODUL_CREATE_PAYMENT_URL, {
-            action: "create_payment",
-            shop_id: YOOKASSA_SHOP_ID,
-            amount: "490.00",
-            currency: "RUB",
-            days: 30,
-            email: email,
-            user_key: userKey,
-            customer_number: email + "|" + userKey,
-            domain: window.location.hostname || "neroai.ru",
-            return_url: (window.location.origin || "https://neroai.ru") + "/?paid=1",
-            description: "Доступ к КарточкаPRO на 30 дней (neroai.ru)"
-          });
-
-          const confirmationUrl =
-            result?.confirmation_url ||
-            result?.confirmation?.confirmation_url ||
-            result?.url;
-
-          if (!confirmationUrl) {
-            throw new Error("Не получен confirmation_url от сценария Nodul");
-          }
-
-          statusText.textContent = "Переходим на страницу оплаты ЮKassa...";
-          window.location.href = confirmationUrl;
-        } catch (err) {
-          console.error("Create payment error:", err);
-          const detail = err && err.message ? " (" + err.message + ")" : "";
-          payModalError.textContent = "Не удалось создать платёж" + detail + ". Проверьте сценарий создания платежа в Nodul.";
-          statusText.textContent = "Ошибка создания ссылки оплаты.";
-          confirmPayBtn.disabled = false;
-          confirmPayBtn.textContent = prevBtnText;
-        }
+        const userKey = getOrCreateUserKey();
+        ykCpsEmail.value = email;
+        ykCustomerNumber.value = email + "|" + userKey + "|" + PROVIDER_INN;
+        statusText.textContent = "Окно оплаты ЮKassa открыто (ShopID " + YOOKASSA_SHOP_ID + ", ИНН " + PROVIDER_INN + "). После оплаты нажмите «Войти или проверить доступ по e-mail».";
       });
 
       const LEGAL_DOCS = {
         offer: {
           title: "Публичная оферта и правила доступа — КарточкаPRO (neroai.ru)",
           html: `
-            <p>Настоящий документ является предложением сервиса <strong>КарточкаPRO</strong> (домен <strong>neroai.ru</strong>, проект <strong>Nero AI</strong>) заключить договор на предоставление доступа к текстовому ИИ-ассистенту. Исполнитель: <strong>Емельянов Станислав Александрович</strong> (самозанятый / плательщик НПД), <strong>ИНН 600500789630</strong>.</p>
+            <p>Настоящий документ является предложением сервиса <strong>КарточкаPRO</strong> (домен <strong>neroai.ru</strong>, проект <strong>Nero AI</strong>; исполнитель: <strong>${PROVIDER_NAME}</strong>, <strong>ИНН ${PROVIDER_INN}</strong>) заключить договор на предоставление доступа к текстовому ИИ-ассистенту.</p>
             <h4>1. Бесплатный старт, тариф и срок действия</h4>
             <p>Новым пользователям предоставляется <strong>3 бесплатные генерации</strong> без привязки банковской карты. Стоимость доступа на <strong>30 календарных дней</strong> составляет <strong>490 ₽</strong>.</p>
             <h4>2. Оплата и активация</h4>
-            <p>Оплата производится в рублях РФ через платёжный сервис <strong>ЮKassa</strong> (ShopID <strong>1536197</strong>). Доступ привязывается к указанному при оплате e-mail и идентификатору сессии.</p>
+            <p>Оплата производится в рублях РФ через платёжный сервис <strong>ЮKassa</strong> (ShopID ${YOOKASSA_SHOP_ID}). Доступ привязывается к указанному при оплате e-mail и идентификатору сессии.</p>
           `
         },
         privacy: {
           title: "Политика обработки персональных данных — neroai.ru",
           html: `
-            <p>Сервис <strong>КарточкаPRO</strong> на домене <strong>neroai.ru</strong> (оператор: <strong>Емельянов Станислав Александрович</strong>, ИНН <strong>600500789630</strong>) обрабатывает e-mail, идентификатор доступа и тексты запросов пользователя в чате.</p>
+            <p>Сервис <strong>КарточкаPRO</strong> на домене <strong>neroai.ru</strong> (исполнитель: <strong>${PROVIDER_NAME}</strong>, <strong>ИНН ${PROVIDER_INN}</strong>) обрабатывает e-mail, идентификатор доступа и тексты запросов пользователя в чате.</p>
             <h4>1. Цели обработки</h4>
             <p>Учёт бесплатных генераций и оплаченного 30-дневного доступа, генерация текстов объявлений и обработка обращений в Support.</p>
             <h4>2. Передача данных</h4>
@@ -1278,9 +1195,9 @@
             <p><strong>Сайт:</strong> https://neroai.ru</p>
             <p><strong>Support:</strong> support@neroai.ru</p>
             <h4>Реквизиты исполнителя</h4>
-            <p><strong>Исполнитель:</strong> Емельянов Станислав Александрович (самозанятый / плательщик НПД)</p>
-            <p><strong>ИНН:</strong> 600500789630</p>
-            <p><strong>ЮKassa ShopID:</strong> 1536197</p>
+            <p><strong>Статус / ФИО:</strong> Плательщик налога на профессиональный доход (самозанятый) / Владелец — <strong>${PROVIDER_NAME}</strong></p>
+            <p><strong>ИНН:</strong> <strong>${PROVIDER_INN}</strong></p>
+            <p><strong>ЮKassa ShopID:</strong> ${YOOKASSA_SHOP_ID}</p>
           `
         }
       };
@@ -1318,15 +1235,8 @@
         }
       });
 
-      document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "visible") {
-          checkPaymentReturnIfNeeded(true);
-        }
-      });
-
       getOrCreateUserKey();
       syncUiFromState();
-      checkPaymentReturnIfNeeded(false);
     })();
   </script>
 

@@ -807,7 +807,6 @@
 
   <script>
     (function () {
-      const AGENT_ID = "01c938ab-e5e3-4a46-92ec-3503fd89357e";
       const YOOKASSA_SHOP_ID = "1536197";
       const NODUL_CHECK_WEBHOOK_URL = "https://webhook.nodul.ru/24175/prod/neroai-access";
       const NODUL_CREATE_PAYMENT_URL = "https://webhook.nodul.ru/24175/prod/neroai-yookassa-create";
@@ -845,6 +844,14 @@
         return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val.trim());
       }
 
+      function normalizeFreeLeft(val, fallback) {
+        const num = Number(val);
+        if (Number.isFinite(num)) {
+          return Math.max(0, Math.min(3, Math.trunc(num)));
+        }
+        return typeof fallback === "number" ? fallback : 3;
+      }
+
       function getOrCreateUserKey() {
         let key = localStorage.getItem(STORAGE_KEYS.userKey);
         if (!key) {
@@ -858,7 +865,7 @@
         localStorage.setItem(STORAGE_KEYS.accessState, JSON.stringify({
           allow: Boolean(state.allow),
           is_paid: Boolean(state.is_paid),
-          free_left: typeof state.free_left === "number" ? state.free_left : 3,
+          free_left: normalizeFreeLeft(state.free_left, 3),
           paid_until: state.paid_until || null,
           updated_at: Date.now()
         }));
@@ -895,7 +902,7 @@
           return;
         }
 
-        const left = Math.max(0, Math.min(3, Number(st.free_left ?? 3)));
+        const left = normalizeFreeLeft(st.free_left, 3);
         headerQuotaBadge.textContent = left > 0
           ? "Бесплатно осталось: " + left + " из 3"
           : "Лимит 3 генераций исчерпан";
@@ -946,7 +953,7 @@
       }
 
       function openTimewebWidget(retries) {
-        const left = typeof retries === "number" ? retries : 24;
+        const left = typeof retries === "number" ? retries : 30;
         if (tryTriggerTimewebWidget()) {
           return true;
         }
@@ -956,11 +963,11 @@
           }, 250);
           return false;
         }
-        statusText.textContent = "Виджет ассистента ещё загружается — нажмите кнопку ещё раз через пару секунд.";
+        statusText.textContent = "Виджет ассистента не успел загрузиться — обновите страницу или попробуйте ещё раз.";
         return false;
       }
 
-      async function postJsonTextPlain(url, payload) {
+      async function postJson(url, payload) {
         const response = await fetch(url, {
           method: "POST",
           body: JSON.stringify(payload)
@@ -979,7 +986,7 @@
       }
 
       async function requestAccessCheck(payload) {
-        return postJsonTextPlain(NODUL_CHECK_WEBHOOK_URL, payload);
+        return postJson(NODUL_CHECK_WEBHOOK_URL, payload);
       }
 
       async function runEmailRestore(email, silent) {
@@ -993,7 +1000,7 @@
         });
 
         localStorage.setItem(STORAGE_KEYS.email, normalizedEmail);
-        const freeLeft = typeof data.free_left === "number" ? data.free_left : 0;
+        const freeLeft = normalizeFreeLeft(data.free_left, 0);
         saveAccessState({
           allow: Boolean(data.allow),
           is_paid: Boolean(data.is_paid),
@@ -1008,7 +1015,7 @@
             ? "Доступ на 30 дней активен для " + normalizedEmail + ". Открываем чат..."
             : "Доступ проверен для " + normalizedEmail + ". Осталось бесплатных генераций: " + freeLeft + " из 3.";
           closePayModal();
-          openTimewebWidget(24);
+          openTimewebWidget(30);
         } else if (!silent) {
           payModalError.textContent = (data && data.message)
             ? data.message
@@ -1064,7 +1071,7 @@
         const savedEmail = localStorage.getItem(STORAGE_KEYS.email) || "";
         const cached = loadAccessState();
 
-        if (cached && !cached.is_paid && Number(cached.free_left) <= 0 && !savedEmail) {
+        if (cached && !cached.is_paid && normalizeFreeLeft(cached.free_left, 0) <= 0 && !savedEmail) {
           const msg = "Бесплатные 3 генерации закончились. Оформите доступ на 30 дней или проверьте статус по e-mail.";
           statusText.textContent = msg;
           openPayModal(msg);
@@ -1082,7 +1089,8 @@
             domain: window.location.hostname || "neroai.ru"
           });
 
-          const freeLeft = typeof data.free_left === "number" ? data.free_left : 3;
+          const prevLeft = cached ? normalizeFreeLeft(cached.free_left, 3) : 3;
+          const freeLeft = normalizeFreeLeft(data.free_left, prevLeft);
           saveAccessState({
             allow: Boolean(data.allow),
             is_paid: Boolean(data.is_paid),
@@ -1097,7 +1105,7 @@
             } else {
               statusText.textContent = "Доступ разрешён. Осталось бесплатных генераций: " + freeLeft + " из 3.";
             }
-            openTimewebWidget(24);
+            openTimewebWidget(30);
           } else {
             const msg = (data && data.message)
               ? data.message
@@ -1108,14 +1116,9 @@
         } catch (err) {
           console.error("Nodul check error:", err);
           const detail = err && err.message ? " (" + err.message + ")" : "";
-          if (cached && cached.allow) {
-            statusText.textContent = "Сервер проверки недоступен" + detail + " — открываем чат по сохранённому статусу.";
-            openTimewebWidget(24);
-          } else {
-            const fallbackMsg = "Не удалось проверить доступ автоматически" + detail + ". Укажите e-mail для проверки или оформите доступ на 30 дней.";
-            statusText.textContent = fallbackMsg;
-            openPayModal(fallbackMsg);
-          }
+          const fallbackMsg = "Не удалось проверить доступ автоматически" + detail + ". Укажите e-mail для проверки или оформите доступ на 30 дней.";
+          statusText.textContent = fallbackMsg;
+          openPayModal(fallbackMsg);
         } finally {
           launchBtn.disabled = false;
         }
@@ -1179,7 +1182,7 @@
         statusText.textContent = "Готовим платёжную ссылку ЮKassa на 490 ₽...";
 
         try {
-          const result = await postJsonTextPlain(NODUL_CREATE_PAYMENT_URL, {
+          const result = await postJson(NODUL_CREATE_PAYMENT_URL, {
             action: "create_payment",
             shop_id: YOOKASSA_SHOP_ID,
             amount: "490.00",

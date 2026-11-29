@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>КарточкаPRO — ИИ-ассистент для продающих объявлений на Авито</title>
   <meta name="description" content="Создавайте сильные заголовки, продающие описания и ответы покупателям для Авито в текстовом чате. Попробуйте бесплатно — 3 генерации без привязки карты." />
+
+  <!-- Yandex.Metrika counter -->
+  <script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=114768427', 'ym');
+
+    ym(114768427, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+  </script>
+  <noscript><div><img src="https://mc.yandex.ru/watch/114768427" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+  <!-- /Yandex.Metrika counter -->
+
   <style>
     :root {
       --bg: #0b0f19;
@@ -724,12 +739,19 @@
       const YOOKASSA_SHOP_ID = "1536197";
       const NODUL_CHECK_WEBHOOK_URL = "https://webhook.nodul.ru/24175/prod/neroai-access-v2";
       const NODUL_CREATE_PAYMENT_URL = "https://webhook.nodul.ru/24175/prod/neroai-yookassa-create";
+      const METRIKA_ID = 114768427;
 
       const STORAGE_KEYS = {
         userKey: "neroai_user_key",
         accessState: "neroai_access_state",
         pendingPayment: "neroai_pending_payment"
       };
+
+      function reachMetrikaGoal(goalName, params) {
+        if (typeof window.ym === "function") {
+          window.ym(METRIKA_ID, "reachGoal", goalName, params || {});
+        }
+      }
 
       const launchBtn = document.getElementById("launchAgentChatBtn");
       const statusText = document.getElementById("accessStatusText");
@@ -919,6 +941,7 @@
           if (data && data.is_paid && data.allow) {
             localStorage.removeItem(STORAGE_KEYS.pendingPayment);
             closePayModal();
+            reachMetrikaGoal("payment_confirmed", { amount: 490 });
             statusText.textContent = "Доступ на 30 дней активен. Можете открыть чат ассистента.";
           } else if (!silent) {
             statusText.textContent = "Если оплата прошла только что, нажмите кнопку запуска — статус обновится.";
@@ -929,6 +952,7 @@
       }
 
       launchBtn.addEventListener("click", async function () {
+        reachMetrikaGoal("launch_agent_click");
         const userKey = getOrCreateUserKey();
         const cached = loadAccessState();
 
@@ -985,6 +1009,7 @@
       });
 
       openPayModalBtn.addEventListener("click", function () {
+        reachMetrikaGoal("open_pay_modal");
         openPayModal("Оформите доступ на 30 дней за 490 ₽ после 3 бесплатных генераций.");
       });
 
@@ -997,6 +1022,7 @@
       });
 
       confirmPayBtn.addEventListener("click", async function () {
+        reachMetrikaGoal("confirm_pay_click", { amount: 490 });
         const userKey = getOrCreateUserKey();
         payModalError.textContent = "";
         localStorage.setItem(STORAGE_KEYS.pendingPayment, "1");
